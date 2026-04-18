@@ -9,12 +9,12 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Size as UtilsSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
@@ -51,6 +52,7 @@ import com.smartsarisari.pos.ui.theme.PrimaryGreen
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+@ExperimentalGetImage
 @Composable
 fun BarcodeScannerScreen(
     navController: NavController
@@ -157,7 +159,7 @@ fun BarcodeScannerScreen(
     }
 }
 
-@androidx.annotation.OptIn(markerClass = [ExperimentalGetImage::class])
+@ExperimentalGetImage
 @Composable
 private fun CameraPreview(
     onBarcodeScanned: (String) -> Unit
@@ -193,39 +195,37 @@ private fun CameraPreview(
                     }
 
                     val barcodeScanner = BarcodeScanning.getClient(
-                        com.google.mlkit.vision.barcode.BarcodeScannerOptions.Builder()
-                            .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+                        BarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(
+                                Barcode.FORMAT_ALL_FORMATS
+                            )
                             .build()
                     )
+
+                    val resolutionSelector = ResolutionSelector.Builder()
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                UtilsSize(1280, 720),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                            )
+                        )
+                        .build()
 
                     val imageAnalysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-                        .setResolutionSelector(
-                            ResolutionSelector.Builder()
-                                .setResolutionStrategy(
-                                    ResolutionStrategy(
-                                        android.util.Size(1280, 720),
-                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
-                                    )
-                                )
-                                .build()
-                        )
+                        .setResolutionSelector(resolutionSelector)
                         .build()
 
-                    imageAnalysis.setAnalyzer(executor) { imageProxy: ImageProxy ->
+                    imageAnalysis.setAnalyzer(executor) { imageProxy ->
                         if (!isScanning.get()) {
                             imageProxy.close()
                             return@setAnalyzer
                         }
 
-                        @androidx.annotation.OptIn(markerClass = [ExperimentalGetImage::class])
                         val mediaImage = imageProxy.image
                         if (mediaImage != null) {
-                            val inputImage = InputImage.fromMediaImage(
-                                mediaImage,
-                                imageProxy.imageInfo.rotationDegrees
-                            )
+                            val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
 
                             barcodeScanner.process(inputImage)
                                 .addOnSuccessListener { barcodes ->
@@ -280,8 +280,8 @@ private fun ScanningOverlay() {
 
         val scanWidth = canvasWidth * 0.75f
         val scanHeight = canvasHeight * 0.28f
-        val left = (canvasWidth - scanWidth) / 2.0f
-        val top = (canvasHeight - scanHeight) / 2.0f
+        val left = (canvasWidth - scanWidth) / 2
+        val top = (canvasHeight - scanHeight) / 2
         val right = left + scanWidth
         val bottom = top + scanHeight
 
@@ -354,7 +354,7 @@ private fun vibrate(context: Context) {
         } else {
             @Suppress("DEPRECATION")
             val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            vibrator?.vibrate(VibrationEffect.createOneShot(100L, VibrationEffect.DEFAULT_AMPLITUDE))
+            vibrator?.vibrate(VibrationEffect.createOneShot(100, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     } catch (_: Exception) { }
 }
